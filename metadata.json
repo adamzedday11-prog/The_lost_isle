@@ -1,0 +1,6 @@
+{
+  "name": "Eiland Avontuur",
+  "description": "Verken tropische eilanden, mijn steen en zeldzame edelstenen in diepe grotten, bouw je eigen boot, doe missies en speel live online met anderen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+/* Custom subtle scrollbars for shop / quest drawers */
+.game-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.game-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.25);
+  border-radius: 999px;
+}
+.game-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 196, 105, 0.45);
+  border-radius: 999px;
+}
+.game-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 196, 105, 0.7);
+}
+
+@keyframes questPulseRing {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.13);
+    opacity: 0.15;
+  }
+}
+
+.quest-pulse-ring {
+  animation: questPulseRing 2.1s ease-in-out infinite;
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.float-gentle {
+  animation: floatGentle 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-pulse-ring,
+  .float-gentle {
+    animation: none;
+  }
+}

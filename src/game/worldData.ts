@@ -11,8 +11,8 @@ import type {
   ZoneId,
 } from './types.ts';
 
-export const ISLAND_WORLD_WIDTH = 2600;
-export const ISLAND_WORLD_HEIGHT = 2000;
+export const ISLAND_WORLD_WIDTH = 3600;
+export const ISLAND_WORLD_HEIGHT = 2800;
 export const ISLAND_CENTER_X = ISLAND_WORLD_WIDTH / 2;
 export const ISLAND_CENTER_Y = ISLAND_WORLD_HEIGHT / 2;
 
@@ -312,7 +312,8 @@ export const ISLANDS: IslandConfig[] = [
     ],
     caveOres: [
       ['stone_large', 20],
-      ['stone', 28],
+      ['stone', 26],
+      ['iron', 12],
       ['gold', 16],
       ['diamond', 8],
     ],
@@ -361,7 +362,8 @@ export const ISLANDS: IslandConfig[] = [
     ],
     caveOres: [
       ['stone_large', 20],
-      ['stone', 30],
+      ['stone', 28],
+      ['iron', 10],
       ['gold', 12],
       ['diamond', 14],
       ['ruby', 5],
@@ -410,7 +412,8 @@ export const ISLANDS: IslandConfig[] = [
     ],
     caveOres: [
       ['stone_large', 22],
-      ['stone', 30],
+      ['stone', 28],
+      ['iron', 10],
       ['diamond', 16],
       ['ruby', 10],
     ],
@@ -459,10 +462,11 @@ export const ISLANDS: IslandConfig[] = [
     ],
     caveOres: [
       ['stone_large', 24],
-      ['stone', 30],
+      ['stone', 28],
+      ['iron', 10],
       ['diamond', 14],
       ['ruby', 16],
-      ['emerald', 4],
+      ['emerald', 2],
     ],
   },
   {
@@ -505,14 +509,15 @@ export const ISLANDS: IslandConfig[] = [
       ['stone_large', 13],
       ['diamond', 10],
       ['ruby', 14],
-      ['emerald', 6],
+      ['emerald', 2],
     ],
     caveOres: [
       ['stone_large', 24],
-      ['stone', 32],
+      ['stone', 30],
+      ['iron', 9],
       ['diamond', 12],
       ['ruby', 18],
-      ['emerald', 10],
+      ['emerald', 5],
     ],
   },
   {
@@ -555,14 +560,15 @@ export const ISLANDS: IslandConfig[] = [
       ['stone_large', 14],
       ['diamond', 10],
       ['ruby', 12],
-      ['emerald', 14],
+      ['emerald', 6],
     ],
     caveOres: [
       ['stone_large', 26],
-      ['stone', 34],
+      ['stone', 32],
+      ['iron', 10],
       ['diamond', 12],
       ['ruby', 14],
-      ['emerald', 20],
+      ['emerald', 11],
     ],
   },
   {
@@ -571,25 +577,25 @@ export const ISLANDS: IslandConfig[] = [
     caveId: 'cave_12',
     name: 'Koningsschat-Eiland',
     biome: 'Gouden Legende',
-    subtitle: 'Het grootste eiland — met de GROTE KONINGSKIST vol schatten!',
+    subtitle: 'Het grootste eiland — vol paars amethist, de Grote Koningskist en de Eindbaas in de grot!',
     seed: 12.8,
-    rx: 1060,
-    ry: 810,
+    rx: 1480,
+    ry: 1140,
     oceanTop: '#153257',
     oceanBot: '#091a33',
-    reefColor: '#fbbf24',
+    reefColor: '#c084fc',
     sandOuter: '#e5a93c',
     sandInner: '#fde68a',
     grassOuter: '#1b6e44',
     grassInner: '#34c772',
-    caveWall: '#292238',
-    caveFloor: '#473c5c',
-    caveAccent: '#fbbf24',
+    caveWall: '#231636',
+    caveFloor: '#3d2a59',
+    caveAccent: '#c084fc',
     ambientKind: 'sparkle',
     hasChest: true,
     isGrandChest: true,
     chestCoins: 15000,
-    chestLoot: { gold: 30, diamond: 25, ruby: 22, emerald: 25 },
+    chestLoot: { gold: 30, diamond: 25, ruby: 22, emerald: 25, amethyst: 12 },
     requiredLevel: 300,
     boatName: 'Konings-Schip',
     boatHullColor: '#eab308',
@@ -601,20 +607,24 @@ export const ISLANDS: IslandConfig[] = [
     captainName: 'Admiraal Eva',
     treeKind: 'tree_palm',
     ores: [
-      ['stone', 22],
-      ['stone_large', 16],
+      ['stone', 26],
+      ['stone_large', 18],
+      ['iron', 14],
       ['gold', 14],
       ['diamond', 12],
       ['ruby', 12],
-      ['emerald', 14],
+      ['emerald', 10],
+      ['amethyst', 10],
     ],
     caveOres: [
-      ['stone_large', 26],
-      ['stone', 32],
-      ['gold', 14],
-      ['diamond', 14],
-      ['ruby', 16],
-      ['emerald', 20],
+      ['stone_large', 24],
+      ['stone', 28],
+      ['iron', 12],
+      ['gold', 12],
+      ['diamond', 12],
+      ['ruby', 14],
+      ['emerald', 18],
+      ['amethyst', 16],
     ],
   },
 ];
@@ -861,6 +871,7 @@ export function makeNode(
     diamond: { radius: 29, maxHp: Math.round(18 * scaleHp), resource: 'diamond', yieldMin: 1, yieldMax: 3, respawnMs: 32000 },
     ruby: { radius: 28, maxHp: Math.round(22 * scaleHp), resource: 'ruby', yieldMin: 1, yieldMax: 2, respawnMs: 38000 },
     emerald: { radius: 30, maxHp: Math.round(26 * scaleHp), resource: 'emerald', yieldMin: 1, yieldMax: 3, respawnMs: 42000 },
+    amethyst: { radius: 33, maxHp: Math.round(42 * scaleHp), resource: 'amethyst', yieldMin: 1, yieldMax: 2, respawnMs: 52000 },
     chest: { radius: 28, maxHp: 3, resource: 'coins', yieldMin: 100, yieldMax: 160, respawnMs: 999999999 },
     grand_chest: { radius: 42, maxHp: 5, resource: 'grand_loot', yieldMin: 1, yieldMax: 1, respawnMs: 999999999 },
   };
@@ -902,6 +913,7 @@ export function generateWorldNodesForZone(zone: ZoneId): WorldNode[] {
     } else {
       if (Math.hypot(x - lm.caveSpawnX, y - lm.caveSpawnY) < 130) return false;
       if (Math.hypot(x - lm.caveExitX, y - lm.caveExitY) < 130) return false;
+      if (p.index === 12 && Math.hypot(x - CAVE_WIDTH / 2, y - 480) < 220) return false;
     }
     for (const pil of getCavePillars(zone)) {
       if (Math.hypot(x - pil.x, y - pil.y) < Math.max(pil.rx, pil.ry) + radius + 22) return false;

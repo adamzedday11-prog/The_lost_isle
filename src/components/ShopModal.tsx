@@ -446,7 +446,7 @@ export function ShopModal({
   );
 }
 
-const TIER_LABELS = ['Hout', 'Steen', 'Goud', 'Diamant', 'Emerald'];
+const TIER_LABELS = ['Hout', 'Steen', 'IJzer', 'Goud', 'Diamant', 'Emerald', 'Amethist'];
 
 function ToolsComparisonTable({
   progress,
@@ -462,7 +462,7 @@ function ToolsComparisonTable({
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-300">
-        Alle <strong className="text-amber-300">Pikhouwelen</strong>, <strong className="text-amber-300">Bijlen</strong> en <strong className="text-amber-300">Zwaarden</strong> in één overzichtelijke tabel. Elk stuk kost 3 Hout + zijn eigen materiaal + munten!
+        Alle <strong className="text-amber-300">Pikhouwelen</strong>, <strong className="text-amber-300">Bijlen</strong> en <strong className="text-amber-300">Zwaarden</strong> in één overzicht. Hoe hoger het materiaal, hoe <strong className="text-sky-300">sneller</strong> je slaat! <strong className="text-purple-300">Paars Amethist</strong> breek je alleen met een <strong className="text-emerald-300">Emerald Pikhouweel</strong> of beter.
       </p>
       <div className="overflow-x-auto rounded-xl border border-amber-100/15 bg-slate-950/50">
         <table className="w-full min-w-[660px] border-collapse text-left">
@@ -569,7 +569,7 @@ function ToolTableCell({
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-amber-50 leading-tight">{def.name}</span>
           <span className="text-[11px] font-mono text-slate-300 whitespace-nowrap tabular-nums">
-            {def.damage} {unit}
+            {def.damage} {unit} · {(1 / def.swingCooldown).toFixed(1)}/s
           </span>
         </div>
 

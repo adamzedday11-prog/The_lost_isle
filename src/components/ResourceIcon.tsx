@@ -68,6 +68,63 @@ export function ResourceIcon({ id, className = 'w-8 h-8' }: ResourceIconProps) {
     );
   }
 
+  // Crisp glowing purple Amethyst crystal cluster SVG icon
+  if (id === 'amethyst') {
+    return (
+      <div
+        className={`${className} rounded-lg bg-[#160b28] border border-purple-400/35 overflow-hidden flex items-center justify-center shrink-0`}
+        title={meta.label}
+      >
+        <svg viewBox="0 0 64 64" className="w-[90%] h-[90%] block" aria-label={meta.label}>
+          <defs>
+            <radialGradient id="amethystGlow" cx="50%" cy="52%" r="48%">
+              <stop offset="0%" stopColor="#c084fc" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#7e22ce" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="amethystMain" x1="15%" y1="5%" x2="85%" y2="95%">
+              <stop offset="0%" stopColor="#f0abfc" />
+              <stop offset="38%" stopColor="#a855f7" />
+              <stop offset="100%" stopColor="#4c1d95" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="34" r="27" fill="url(#amethystGlow)" />
+          {/* Left crystal shard */}
+          <polygon
+            points="16,24 24,20 28,48 16,52 10,39"
+            fill="#7e22ce"
+            stroke="#1e0a36"
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          <polygon points="16,24 24,20 21,36 14,38" fill="#d8b4fe" opacity="0.72" />
+          {/* Right crystal shard */}
+          <polygon
+            points="44,21 53,34 48,52 36,48 39,24"
+            fill="#6b21a8"
+            stroke="#1e0a36"
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          <polygon points="44,21 53,34 43,36 39,24" fill="#c084fc" opacity="0.7" />
+          {/* Center tall shard */}
+          <polygon
+            points="32,7 44,21 41,53 23,53 20,21"
+            fill="url(#amethystMain)"
+            stroke="#1e0a36"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <polygon points="32,7 36,24 20,21" fill="#f5d0fe" opacity="0.82" />
+          <polygon points="32,7 44,21 36,24" fill="#c084fc" opacity="0.78" />
+          <polygon points="20,21 36,24 32,53 23,53" fill="#9333ea" opacity="0.9" />
+          <polygon points="36,24 44,21 41,53 32,53" fill="#581c87" opacity="0.92" />
+          <path d="M29 18 L30.4 13 L31.8 18 L36.8 19.4 L31.8 20.8 L30.4 25.8 L29 20.8 L24 19.4 Z" fill="#ffffff" />
+          <circle cx="46" cy="27" r="2.2" fill="#faf5ff" />
+        </svg>
+      </div>
+    );
+  }
+
   // Crisp inline SVG icons for animal food, seeds, and meats
   if (id === 'wheat' || id === 'seeds' || id === 'carrot' || id === 'apple' || id === 'beef' || id === 'chicken_meat' || id === 'mutton') {
     return (

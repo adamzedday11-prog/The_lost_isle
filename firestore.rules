@@ -1,0 +1,138 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidInventory(inv) {
+      return inv is map
+        && inv.size() == 16
+        && inv.keys().hasOnly([
+          'wood', 'stone', 'coal', 'iron', 'gold', 'diamond', 'ruby', 'emerald', 'amethyst',
+          'wheat', 'seeds', 'carrot', 'apple', 'beef', 'chicken_meat', 'mutton'
+        ]);
+    }
+
+    function isValidUpgrades(up) {
+      return up is map
+        && up.size() == 7
+        && up.keys().hasOnly([
+          'pickaxeTier', 'axeTier', 'swordTier',
+          'bootsLevel', 'backpackLevel', 'lanternLevel', 'hasCrown'
+        ])
+        && up.pickaxeTier is number && up.pickaxeTier >= -1 && up.pickaxeTier <= 6
+        && up.axeTier is number && up.axeTier >= -1 && up.axeTier <= 6
+        && up.swordTier is number && up.swordTier >= -1 && up.swordTier <= 6
+        && up.bootsLevel is number && up.bootsLevel >= 0 && up.bootsLevel <= 4
+        && up.backpackLevel is number && up.backpackLevel >= 0 && up.backpackLevel <= 4
+        && up.lanternLevel is number && up.lanternLevel >= 0 && up.lanternLevel <= 4
+        && up.hasCrown is bool;
+    }
+
+    function isValidStats(st) {
+      return st is map
+        && st.size() == 8
+        && st.keys().hasOnly([
+          'woodGathered', 'stoneMined', 'caveMined', 'rareMined',
+          'chestsOpened', 'totalCoinsEarned', 'openedGrandChest', 'mobsDefeated'
+        ])
+        && st.woodGathered is number && st.woodGathered >= 0
+        && st.stoneMined is number && st.stoneMined >= 0
+        && st.totalCoinsEarned is number && st.totalCoinsEarned >= 0
+        && st.openedGrandChest is bool;
+    }
+
+    function isValidPlayerSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'color', 'room', 'coins', 'xp',
+          'currentIsland', 'unlockedIslands', 'inventory', 'upgrades', 'stats',
+          'claimedQuests', 'openedChests', 'equippedSkin', 'unlockedSkins',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'color', 'room', 'coins', 'xp',
+          'currentIsland', 'unlockedIslands', 'inventory', 'upgrades', 'stats',
+          'claimedQuests', 'openedChests', 'equippedSkin', 'unlockedSkins',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 18
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.room is string && data.room.size() >= 1 && data.room.size() <= 24 && data.room.matches('^[a-z0-9_\\-]+$')
+        && data.coins is number && data.coins >= 0 && data.coins <= 999999999
+        && data.xp is number && data.xp >= 0 && data.xp <= 999999999
+        && data.currentIsland is number && data.currentIsland >= 1 && data.currentIsland <= 12
+        && data.unlockedIslands is list && data.unlockedIslands.size() >= 1 && data.unlockedIslands.size() <= 12
+        && data.unlockedIslands[0] is number
+        && isValidInventory(data.inventory)
+        && isValidUpgrades(data.upgrades)
+        && isValidStats(data.stats)
+        && data.claimedQuests is list && data.claimedQuests.size() <= 25
+        && (data.claimedQuests.size() == 0 || data.claimedQuests[0] is string)
+        && data.openedChests is list && data.openedChests.size() <= 12
+        && (data.openedChests.size() == 0 || data.openedChests[0] is number)
+        && data.equippedSkin is string && data.equippedSkin in [
+          'classic', 'pirate', 'knight', 'ninja',
+          'royal', 'arctic', 'volcano', 'emerald_legend'
+        ]
+        && data.unlockedSkins is list && data.unlockedSkins.size() >= 1 && data.unlockedSkins.size() <= 8
+        && data.unlockedSkins[0] is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /saves/{userId} {
+      allow get: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerSave(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerSave(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'color', 'room', 'coins', 'xp',
+          'currentIsland', 'unlockedIslands', 'inventory', 'upgrades', 'stats',
+          'claimedQuests', 'openedChests', 'equippedSkin', 'unlockedSkins',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

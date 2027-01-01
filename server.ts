@@ -3,8 +3,51 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
+import fs from 'fs';
 import { generateAllWorldNodes } from './src/game/worldData.ts';
 import type { ChatMessage, Direction, RemotePlayer, WorldNode, ZoneId } from './src/game/types.ts';
+
+let firebaseApiKey = '';
+try {
+  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  if (fs.existsSync(cfgPath)) {
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (parsed && typeof parsed.apiKey === 'string') {
+      firebaseApiKey = parsed.apiKey;
+    }
+  }
+} catch {
+  // leave empty if config missing
+}
+
+async function verifyFirebaseIdToken(
+  idToken: unknown
+): Promise<{ uid: string; name: string; emailVerified: boolean } | null> {
+  if (typeof idToken !== 'string' || idToken.length < 20 || !firebaseApiKey) return null;
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      users?: Array<{ localId?: string; displayName?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const u = data.users?.[0];
+    if (!u?.localId || !u.emailVerified) return null;
+    return {
+      uid: u.localId,
+      name: (u.displayName || u.email?.split('@')[0] || 'Avonturier').slice(0, 18),
+      emailVerified: true,
+    };
+  } catch {
+    return null;
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +92,22 @@ function sanitizeZone(raw: unknown): ZoneId {
 function sanitizeDir(raw: unknown): Direction {
   if (raw === 'up' || raw === 'down' || raw === 'left' || raw === 'right') return raw;
   return 'down';
+}
+
+const ALLOWED_SKIN_IDS = new Set([
+  'classic',
+  'pirate',
+  'knight',
+  'ninja',
+  'royal',
+  'arctic',
+  'volcano',
+  'emerald_legend',
+]);
+
+function sanitizeSkin(raw: unknown): string {
+  if (typeof raw === 'string' && ALLOWED_SKIN_IDS.has(raw)) return raw;
+  return 'classic';
 }
 
 function getOrCreateRoom(roomId: string): RoomState {
@@ -107,7 +166,8 @@ setInterval(() => {
 
 async function start() {
   const app = express();
-  app.use(express.json());
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/rooms', (_req, res) => {
     const list: Array<{ id: string; count: number }> = [];
@@ -144,11 +204,58 @@ async function start() {
   const server = http.createServer(app);
 
   if (!isProd) {
+    // Vite 8 injects /@vite/client which still attempts a WebSocket connection
+    // to port 24678 in middleware mode even with hmr: false, causing iframe errors.
+    // Serve a minimal compatible shim that keeps CSS injection working without HMR sockets.
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript').send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  }
+  style.textContent = content;
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (!url || !url.startsWith('.')) return url;
+  return url + (url.includes('?') ? '&' : '?') + queryToInject;
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
         hmr: false,
+        ws: false,
       },
       appType: 'spa',
     });
@@ -182,7 +289,7 @@ async function start() {
       currentRoom = null;
     };
 
-    ws.on('message', (raw) => {
+    ws.on('message', async (raw) => {
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(String(raw));
@@ -193,6 +300,12 @@ async function start() {
       const type = msg.type;
 
       if (type === 'join') {
+        const authUser = await verifyFirebaseIdToken(msg.authToken);
+        if (!authUser) {
+          ws.send(JSON.stringify({ type: 'auth:error', message: 'Log eerst in met een bevestigd account.' }));
+          ws.close(4001, 'Unauthorized');
+          return;
+        }
         leaveCurrentRoom();
         const roomId = sanitizeRoom(msg.room);
         const room = getOrCreateRoom(roomId);
@@ -200,20 +313,21 @@ async function start() {
 
         const player: RemotePlayer = {
           id: playerId,
-          name: sanitizeName(msg.name),
+          name: sanitizeName(msg.name || authUser.name),
           color: sanitizeColor(msg.color),
           zone: sanitizeZone(msg.zone),
-          x: typeof msg.x === 'number' && Number.isFinite(msg.x) ? msg.x : 1260,
-          y: typeof msg.y === 'number' && Number.isFinite(msg.y) ? msg.y : 1055,
+          x: typeof msg.x === 'number' && Number.isFinite(msg.x) ? msg.x : 1760,
+          y: typeof msg.y === 'number' && Number.isFinite(msg.y) ? msg.y : 1455,
           vx: 0,
           vy: 0,
           dir: sanitizeDir(msg.dir),
           walking: false,
           mining: false,
           sailing: Boolean(msg.sailing),
-          pickaxeTier: Math.max(-1, Math.min(4, Number(msg.pickaxeTier ?? -1))),
+          pickaxeTier: Math.max(-1, Math.min(6, Number(msg.pickaxeTier ?? -1))),
           level: Math.max(1, Number(msg.level) || 1),
           hatCrown: Boolean(msg.hatCrown),
+          skinId: sanitizeSkin(msg.skinId),
           updatedAt: Date.now(),
         };
 
@@ -263,9 +377,10 @@ async function start() {
         p.walking = Boolean(msg.walking);
         p.mining = Boolean(msg.mining);
         p.sailing = Boolean(msg.sailing);
-        p.pickaxeTier = Math.max(-1, Math.min(4, Number(msg.pickaxeTier ?? -1)));
+        p.pickaxeTier = Math.max(-1, Math.min(6, Number(msg.pickaxeTier ?? -1)));
         p.level = Math.max(1, Number(msg.level) || 1);
         p.hatCrown = Boolean(msg.hatCrown);
+        if (typeof msg.skinId === 'string') p.skinId = sanitizeSkin(msg.skinId);
         if (typeof msg.name === 'string') p.name = sanitizeName(msg.name);
         if (typeof msg.color === 'string') p.color = sanitizeColor(msg.color);
         p.updatedAt = Date.now();
@@ -276,7 +391,7 @@ async function start() {
 
       if (type === 'mine') {
         const nodeId = typeof msg.nodeId === 'string' ? msg.nodeId : '';
-        const dmg = Math.max(0.5, Math.min(30, Number(msg.damage) || 1));
+        const dmg = Math.max(0.5, Math.min(50, Number(msg.damage) || 1));
         const node = currentRoom.nodes.get(nodeId);
         if (!node || node.kind === 'chest' || node.kind === 'grand_chest') return;
         const now = Date.now();

@@ -2,6 +2,7 @@ import {
   AXE_TIERS,
   PICKAXE_TIERS,
   SWORD_TIERS,
+  getSkinDef,
   type CavePillar,
   type CavePool,
   type DecorProp,
@@ -64,6 +65,7 @@ export interface CharacterRenderParams {
   activeTool?: ToolKind;
   hurtFlash?: number;
   hatCrown: boolean;
+  skinId?: string;
   isLocal: boolean;
   time: number;
   chatBubble?: string;
@@ -999,6 +1001,116 @@ export function drawWorldNode(
       break;
     }
 
+    case 'amethyst': {
+      // Glowing ultra-rare purple Amethyst crystal cluster (Island 12 exclusive!)
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3.8 + seed);
+      const aura = ctx.createRadialGradient(0, -14, 4, 0, -14, 56);
+      aura.addColorStop(0, `rgba(192, 132, 252, ${(0.36 + pulse * 0.24).toFixed(2)})`);
+      aura.addColorStop(1, 'rgba(126, 34, 206, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -14, 56, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dark obsidian rock base
+      ctx.fillStyle = '#1e1b2e';
+      ctx.beginPath();
+      ctx.moveTo(-28, 8);
+      ctx.lineTo(-24, -6);
+      ctx.lineTo(0, -14);
+      ctx.lineTo(24, -6);
+      ctx.lineTo(28, 8);
+      ctx.lineTo(12, 14);
+      ctx.lineTo(-12, 14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Left jagged crystal spire
+      ctx.fillStyle = '#7e22ce';
+      ctx.beginPath();
+      ctx.moveTo(-20, 4);
+      ctx.lineTo(-24, -18);
+      ctx.lineTo(-14, -30);
+      ctx.lineTo(-8, -10);
+      ctx.lineTo(-8, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#d8b4fe';
+      ctx.beginPath();
+      ctx.moveTo(-14, -30);
+      ctx.lineTo(-21, -16);
+      ctx.lineTo(-13, -12);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right jagged crystal spire
+      ctx.fillStyle = '#6b21a8';
+      ctx.beginPath();
+      ctx.moveTo(8, 6);
+      ctx.lineTo(12, -14);
+      ctx.lineTo(21, -28);
+      ctx.lineTo(26, -8);
+      ctx.lineTo(18, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.moveTo(21, -28);
+      ctx.lineTo(13, -13);
+      ctx.lineTo(19, -10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tall central crystal spire
+      ctx.fillStyle = '#9333ea';
+      ctx.beginPath();
+      ctx.moveTo(-12, 8);
+      ctx.lineTo(-11, -24);
+      ctx.lineTo(0, -44);
+      ctx.lineTo(11, -24);
+      ctx.lineTo(12, 8);
+      ctx.closePath();
+      ctx.fill();
+      // Left lit facet
+      ctx.fillStyle = '#e879f9';
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.lineTo(-11, -24);
+      ctx.lineTo(0, -14);
+      ctx.closePath();
+      ctx.fill();
+      // Right darker facet
+      ctx.fillStyle = '#581c87';
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.lineTo(11, -24);
+      ctx.lineTo(12, 8);
+      ctx.lineTo(0, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sparkle glints
+      ctx.fillStyle = '#faf5ff';
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(time * 5.2 + seed);
+      ctx.beginPath();
+      ctx.arc(-5, -28, 2.3, 0, Math.PI * 2);
+      ctx.arc(17, -18, 1.8, 0, Math.PI * 2);
+      ctx.arc(-15, -20, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (dmgRatio > 0.2) {
+        ctx.strokeStyle = 'rgba(250, 245, 255, 0.78)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-2, -30);
+        ctx.lineTo(3, -16);
+        ctx.lineTo(-5, -4);
+        ctx.stroke();
+      }
+      break;
+    }
+
     default: {
       const isLarge = kind === 'stone_large';
       const baseColor = kind === 'coal' ? '#4b5563' : kind === 'stone_large' ? '#64748b' : '#788496';
@@ -1223,11 +1335,15 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
     activeTool = 'pickaxe',
     hurtFlash = 0,
     hatCrown,
+    skinId,
     isLocal,
     time,
     chatBubble,
     chatAge,
   } = p;
+
+  const skin = getSkinDef(skinId);
+  const torsoCol = skin.useCustomColor ? color : skin.torsoColor;
 
   ctx.save();
   ctx.translate(x, y);
@@ -1236,6 +1352,19 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
   const bounce = walking ? Math.abs(Math.sin(walkPhase)) * 5.2 : Math.sin(time * 2.8) * 1.2;
   const scaleX = walking ? 1 + Math.abs(stride) * 0.045 : 1;
   const scaleY = walking ? 1 - Math.abs(stride) * 0.04 : 1;
+
+  if (skin.auraColor) {
+    ctx.save();
+    const auraR = 24 + Math.sin(time * 3.5) * 3;
+    const grad = ctx.createRadialGradient(0, -16, 4, 0, -16, auraR);
+    grad.addColorStop(0, skin.auraColor);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, -16, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.3)';
   const shScale = 1 - bounce * 0.03;
@@ -1247,10 +1376,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
   ctx.translate(0, -bounce);
   ctx.scale(scaleX, scaleY);
 
-  // Flowing scarf
+  // Flowing scarf / cape
   const scarfSwing = walking ? Math.sin(walkPhase * 1.5) * 6 : Math.sin(time * 3.5) * 2.5;
   const backX = dir === 'right' ? -1 : dir === 'left' ? 1 : -Math.sign(vx) * 0.6;
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = skin.scarfColor;
   ctx.beginPath();
   ctx.moveTo(backX * 4, -18);
   ctx.quadraticCurveTo(backX * (18 + (walking ? 6 : 2)), -15 + scarfSwing, backX * (22 + (walking ? 8 : 3)), -9 + scarfSwing * 1.2);
@@ -1261,12 +1390,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
   // Legs & boots
   const leftLegY = -2 + stride * 6;
   const rightLegY = -2 - stride * 6;
-  ctx.fillStyle = '#1e293b';
+  ctx.fillStyle = skin.pantsColor;
   roundRectPath(ctx, -9, leftLegY - 5, 7, 11, 3.5);
   ctx.fill();
   roundRectPath(ctx, 2, rightLegY - 5, 7, 11, 3.5);
   ctx.fill();
-  ctx.fillStyle = '#78350f';
+  ctx.fillStyle = skin.bootColor;
   ctx.beginPath();
   ctx.ellipse(-5.5, leftLegY + 6, 4.8, 3.2, 0, 0, Math.PI * 2);
   ctx.ellipse(5.5, rightLegY + 6, 4.8, 3.2, 0, 0, Math.PI * 2);
@@ -1283,17 +1412,17 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
   }
 
   // Torso
-  ctx.fillStyle = color;
+  ctx.fillStyle = torsoCol;
   roundRectPath(ctx, -12, -23, 24, 21, 9);
   ctx.fill();
-  ctx.fillStyle = '#583101';
+  ctx.fillStyle = skin.beltColor;
   ctx.fillRect(-11, -9, 22, 4);
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = skin.buckleColor;
   ctx.fillRect(-3, -10, 6, 6);
 
   // Arms
   const armSwing = walking ? -stride * 6 : 0;
-  ctx.fillStyle = color;
+  ctx.fillStyle = torsoCol;
   roundRectPath(ctx, -17, -21 + armSwing * 0.6, 6.5, 14, 3.5);
   ctx.fill();
   roundRectPath(ctx, 10.5, -21 - armSwing * 0.6, 6.5, 14, 3.5);
@@ -1305,7 +1434,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
   ctx.arc(0, -32, 12.5, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#451a03';
+  ctx.fillStyle = skin.hairColor;
   if (dir === 'up') {
     ctx.beginPath();
     ctx.arc(0, -34, 12.5, 0, Math.PI * 2);
@@ -1324,6 +1453,82 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, p: CharacterRenderP
     ctx.beginPath();
     ctx.arc(eyeOffX - 7, -28, 2.5, 0, Math.PI * 2);
     ctx.arc(eyeOffX + 7, -28, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Skin-specific headwear
+  if (skin.hatKind === 'bandana') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.beginPath();
+    ctx.arc(0, -36, 13.2, Math.PI * 0.95, Math.PI * 0.05, false);
+    ctx.fill();
+    ctx.fillRect(-13, -38, 26, 4.5);
+    ctx.fillStyle = skin.hatAccent;
+    ctx.beginPath();
+    ctx.arc(0, -38.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (skin.hatKind === 'helmet') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.beginPath();
+    ctx.arc(0, -36, 13.5, Math.PI * 0.9, Math.PI * 0.1, false);
+    ctx.fill();
+    ctx.fillStyle = skin.hatAccent;
+    ctx.fillRect(-3, -49, 6, 9);
+  } else if (skin.hatKind === 'ninja_band') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.fillRect(-13, -37.5, 26, 4.5);
+    ctx.fillStyle = skin.hatAccent;
+    ctx.fillRect(-5, -37, 10, 3.2);
+  } else if (skin.hatKind === 'beret') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.beginPath();
+    ctx.ellipse(0, -43, 14, 6, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = skin.hatAccent;
+    ctx.beginPath();
+    ctx.arc(0, -47.5, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (skin.hatKind === 'winter_hat') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.beginPath();
+    ctx.arc(0, -37, 13.2, Math.PI * 0.95, Math.PI * 0.05, false);
+    ctx.fill();
+    ctx.fillStyle = skin.hatAccent;
+    ctx.fillRect(-13, -38.5, 26, 4.5);
+    ctx.beginPath();
+    ctx.arc(0, -49.5, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (skin.hatKind === 'fire_horns') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.beginPath();
+    ctx.moveTo(-10, -40);
+    ctx.lineTo(-14, -52);
+    ctx.lineTo(-4, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(10, -40);
+    ctx.lineTo(14, -52);
+    ctx.lineTo(4, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = skin.hatAccent;
+    ctx.beginPath();
+    ctx.arc(-11, -47, 1.5, 0, Math.PI * 2);
+    ctx.arc(11, -47, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (skin.hatKind === 'emerald_hood') {
+    ctx.fillStyle = skin.hatColor;
+    ctx.beginPath();
+    ctx.arc(0, -36, 13.8, Math.PI * 0.88, Math.PI * 0.12, false);
+    ctx.fill();
+    ctx.fillStyle = skin.hatAccent;
+    ctx.beginPath();
+    ctx.moveTo(0, -47);
+    ctx.lineTo(4, -42);
+    ctx.lineTo(0, -37);
+    ctx.lineTo(-4, -42);
+    ctx.closePath();
     ctx.fill();
   }
 
@@ -1776,12 +1981,126 @@ export function drawMob(ctx: CanvasRenderingContext2D, mob: MobEntity, time: num
     ctx.fillRect(-8, -25, 5, 4);
     ctx.fillRect(3, -25, 5, 4);
     ctx.fillRect(-5, -14, 10, 4);
+  } else if (mob.kind === 'boss') {
+    // Giant final boss: Amethist Koningswachter!
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3.4);
+    const aura = ctx.createRadialGradient(0, -34, 12, 0, -34, 88);
+    aura.addColorStop(0, `rgba(192, 132, 252, ${(0.34 + pulse * 0.22).toFixed(2)})`);
+    aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, -34, 88, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orbiting amethyst shards
+    for (let i = 0; i < 3; i++) {
+      const a = time * 1.8 + (i * Math.PI * 2) / 3;
+      const sx = Math.cos(a) * 56;
+      const sy = -36 + Math.sin(a) * 20;
+      ctx.fillStyle = '#d8b4fe';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 8);
+      ctx.lineTo(sx + 5, sy);
+      ctx.lineTo(sx, sy + 8);
+      ctx.lineTo(sx - 5, sy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Massive obsidian legs
+    ctx.fillStyle = '#181026';
+    roundRectPath(ctx, -24, -14, 16, 22, 6);
+    ctx.fill();
+    roundRectPath(ctx, 8, -14, 16, 22, 6);
+    ctx.fill();
+
+    // Towering body with glowing purple chest crystal
+    ctx.fillStyle = '#231636';
+    roundRectPath(ctx, -34, -68, 68, 58, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#7e22ce';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Giant armored arms
+    ctx.fillStyle = '#31204b';
+    roundRectPath(ctx, -50, -56, 18, 42, 8);
+    ctx.fill();
+    roundRectPath(ctx, 32, -56, 18, 42, 8);
+    ctx.fill();
+    // Glowing crystal gauntlets
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.arc(-41, -18, 8, 0, Math.PI * 2);
+    ctx.arc(41, -18, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Chest amethyst core
+    ctx.fillStyle = '#a855f7';
+    ctx.beginPath();
+    ctx.moveTo(0, -48);
+    ctx.lineTo(12, -32);
+    ctx.lineTo(0, -16);
+    ctx.lineTo(-12, -32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f5d0fe';
+    ctx.beginPath();
+    ctx.moveTo(0, -44);
+    ctx.lineTo(5, -33);
+    ctx.lineTo(0, -26);
+    ctx.lineTo(-5, -33);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crowned head + curved obsidian horns
+    ctx.fillStyle = '#1f1233';
+    roundRectPath(ctx, -20, -90, 40, 28, 10);
+    ctx.fill();
+    ctx.fillStyle = '#581c87';
+    ctx.beginPath();
+    ctx.moveTo(-18, -82);
+    ctx.lineTo(-34, -104);
+    ctx.lineTo(-10, -90);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(18, -82);
+    ctx.lineTo(34, -104);
+    ctx.lineTo(10, -90);
+    ctx.closePath();
+    ctx.fill();
+
+    // Royal golden crown
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(-14, -88);
+    ctx.lineTo(-15, -104);
+    ctx.lineTo(-6, -96);
+    ctx.lineTo(0, -110);
+    ctx.lineTo(6, -96);
+    ctx.lineTo(15, -104);
+    ctx.lineTo(14, -88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.arc(0, -94, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fierce glowing magenta eyes
+    ctx.fillStyle = '#f0abfc';
+    ctx.fillRect(-12, -79, 9, 5);
+    ctx.fillRect(3, -79, 9, 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-9, -78, 3, 3);
+    ctx.fillRect(6, -78, 3, 3);
   }
 
   if (mob.hitFlash > 0.05) {
     ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.75, mob.hitFlash * 0.75)})`;
     ctx.beginPath();
-    ctx.arc(0, -10, mob.radius + 3, 0, Math.PI * 2);
+    ctx.arc(0, mob.kind === 'boss' ? -44 : -10, mob.radius + 3, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1798,8 +2117,16 @@ export function drawMob(ctx: CanvasRenderingContext2D, mob: MobEntity, time: num
     ctx.fill();
   }
 
+  // Boss nameplate above head (full HP bar is also shown at top of screen)
+  if (mob.kind === 'boss') {
+    ctx.font = '800 13px "Bricolage Grotesque", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e9d5ff';
+    ctx.fillText('EINDBAAS', 0, -124);
+  }
+
   // HP bar above damaged mobs (or always faintly for hostile cave mobs)
-  if (mob.hp < mob.maxHp || mob.hostile) {
+  if (mob.kind !== 'boss' && (mob.hp < mob.maxHp || mob.hostile)) {
     const bw = mob.kind === 'golem' ? 44 : 32;
     const by = -mob.radius - (mob.kind === 'bat' ? 28 : mob.kind === 'skeleton' ? 26 : 18);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';

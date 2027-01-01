@@ -5,21 +5,26 @@ import {
   Coins,
   Globe,
   Heart,
+  LogOut,
   MessageCircle,
   MoreHorizontal,
   Pickaxe,
   Send,
-  Sparkles,
+  Shirt,
   Store,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth } from './firebase.ts';
+import { createCloudSave, loadCloudSave, updateCloudSave } from './game/cloudSave.ts';
 import { generateMobsForZone, stepMobs } from './game/mobs.ts';
 import {
   canAffordAxe,
   canAffordBoatForIsland,
   canAffordPickaxe,
   canAffordSword,
+  createDefaultProgress,
   getActiveQuest,
   getAllQuestStatuses,
   getLevelFromXp,
@@ -64,6 +69,7 @@ import {
   type PlayerProgress,
   type RemotePlayer,
   type ResourceId,
+  type SkinDef,
   type ToolKind,
   type WorldNode,
   type ZoneId,
@@ -84,19 +90,20 @@ import {
   isWalkableOnFoot,
   parseZone,
 } from './game/worldData.ts';
+import { AuthGate, type AuthUser } from './components/AuthGate.tsx';
 import { CaptainDialogModal } from './components/CaptainDialogModal.tsx';
 import { InventoryModal } from './components/InventoryModal.tsx';
 import { IslandTravelModal } from './components/IslandTravelModal.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { OnlineModal } from './components/OnlineModal.tsx';
-import { PremiumShopModal } from './components/PremiumShopModal.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { QuestModal } from './components/QuestModal.tsx';
 import { ResourceIcon } from './components/ResourceIcon.tsx';
 import { ShopModal } from './components/ShopModal.tsx';
+import { SkinsModal } from './components/SkinsModal.tsx';
 import { VoyageCutscene } from './components/VoyageCutscene.tsx';
 
-type ActiveModal = 'none' | 'quests' | 'shop' | 'premium' | 'travel' | 'captain' | 'online' | 'inventory';
+type ActiveModal = 'none' | 'quests' | 'shop' | 'skins' | 'travel' | 'captain' | 'online' | 'inventory';
 
 interface InteractPrompt {
   label: string;
@@ -109,6 +116,16 @@ const QUICK_CHATS = ['Hoi!', 'Mijnen!', 'Naar het volgende eiland!', 'Mooie grot
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [started, setStarted] = useState(false);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const authTokenRef = useRef<string | null>(null);
+  authTokenRef.current = authToken;
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const authUserRef = useRef<AuthUser | null>(null);
+  authUserRef.current = authUser;
+  const [, setIsGuest] = useState(false);
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
+  const [authReady, setAuthReady] = useState(false);
+  const cloudSaveTimerRef = useRef<number | null>(null);
 
   const [progress, setProgress] = useState<PlayerProgress>(() => {
     const loaded = loadProgress();
@@ -147,6 +164,8 @@ export default function App() {
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [playerHp, setPlayerHp] = useState(100);
+  const [bossHud, setBossHud] = useState<{ name: string; hp: number; maxHp: number } | null>(null);
+  const bossHudKeyRef = useRef<string>('');
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const chatOpenRef = useRef(false);
   chatOpenRef.current = chatOpen;
@@ -231,15 +250,188 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  const updateProgress = useCallback((updater: (prev: PlayerProgress) => PlayerProgress) => {
-    setProgress((prev) => {
-      const next = updater(prev);
-      progressRef.current = next;
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = window.setTimeout(() => saveProgress(progressRef.current), 200);
-      return next;
-    });
+  const flushCloudSave = useCallback(async (uid: string | null, data: PlayerProgress) => {
+    if (!uid || !auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) return;
+    try {
+      await updateCloudSave(uid, data);
+    } catch {
+      // handled & logged inside cloudSave helper
+    }
   }, []);
+
+  const updateProgress = useCallback(
+    (updater: (prev: PlayerProgress) => PlayerProgress) => {
+      setProgress((prev) => {
+        const next = updater(prev);
+        progressRef.current = next;
+        const uid = authUserRef.current?.id || null;
+        if (uid && auth.currentUser?.emailVerified) {
+          if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
+          cloudSaveTimerRef.current = window.setTimeout(() => {
+            void flushCloudSave(uid, progressRef.current);
+          }, 1200);
+        } else {
+          if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = window.setTimeout(() => saveProgress(progressRef.current), 200);
+        }
+        return next;
+      });
+    },
+    [flushCloudSave]
+  );
+
+  const applyLoadedProgress = useCallback((next: PlayerProgress) => {
+    progressRef.current = next;
+    setProgress(next);
+    const isl = getIslandConfig(next.currentIsland);
+    const lm = getIslandLandmarks(isl);
+    const pl = playerRef.current;
+    pl.zone = isl.id;
+    pl.x = lm.spawnX;
+    pl.y = lm.spawnY;
+    pl.camX = lm.spawnX;
+    pl.camY = lm.spawnY;
+    pl.moveTarget = null;
+    setZone(isl.id);
+  }, []);
+
+  const handleAuthenticated = useCallback(
+    async (token: string, user: AuthUser) => {
+      sound.unlock();
+      setAuthToken(token);
+      authTokenRef.current = token;
+      setAuthUser(user);
+      authUserRef.current = user;
+      setPendingVerifyEmail('');
+      setIsGuest(false);
+
+      let loadedFromCloud: PlayerProgress | null = null;
+      try {
+        loadedFromCloud = await loadCloudSave(user.id);
+      } catch {
+        // handled inside cloudSave helper
+      }
+
+      if (loadedFromCloud) {
+        applyLoadedProgress(loadedFromCloud);
+        showToast(`Welkom terug, ${loadedFromCloud.name}! Cloud-save geladen.`, 'emerald');
+      } else {
+        const fresh = { ...createDefaultProgress(), name: user.name || 'Avonturier' };
+        applyLoadedProgress(fresh);
+        try {
+          await createCloudSave(user.id, fresh);
+        } catch {
+          // handled inside cloudSave helper
+        }
+        showToast(`Welkom ${fresh.name}! Alles wordt veilig opgeslagen in Firebase.`, 'emerald');
+      }
+      sound.playQuestComplete();
+      setStarted(true);
+    },
+    [applyLoadedProgress, showToast]
+  );
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser && !fbUser.emailVerified) {
+        setPendingVerifyEmail(fbUser.email || '');
+        setAuthReady(true);
+        return;
+      }
+      if (fbUser && fbUser.emailVerified && !authUserRef.current) {
+        try {
+          const token = await fbUser.getIdToken();
+          await handleAuthenticated(token, {
+            id: fbUser.uid,
+            email: fbUser.email || '',
+            name: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Avonturier').slice(0, 18),
+            verified: true,
+          });
+        } catch {
+          // user can sign in manually
+        }
+      }
+      setAuthReady(true);
+    });
+    return unsub;
+  }, [handleAuthenticated]);
+
+  const handlePlayAsGuest = useCallback(() => {
+    sound.unlock();
+    setAuthToken(null);
+    authTokenRef.current = null;
+    setAuthUser(null);
+    authUserRef.current = null;
+    setPendingVerifyEmail('');
+    setIsGuest(true);
+    applyLoadedProgress(loadProgress());
+    sound.playQuestComplete();
+    setStarted(true);
+    showToast('Gastmodus — maak een account om alles veilig op te slaan!', 'gold');
+  }, [applyLoadedProgress, showToast]);
+
+  const handleLogout = useCallback(async () => {
+    const uid = authUserRef.current?.id || null;
+    if (uid && auth.currentUser?.emailVerified) {
+      if (cloudSaveTimerRef.current) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+        cloudSaveTimerRef.current = null;
+      }
+      await flushCloudSave(uid, progressRef.current);
+    }
+    try {
+      await signOut(auth);
+    } catch {
+      // ignore sign-out errors
+    }
+    setAuthToken(null);
+    authTokenRef.current = null;
+    setAuthUser(null);
+    authUserRef.current = null;
+    setPendingVerifyEmail('');
+    setIsGuest(false);
+    setModal('none');
+    setChatOpen(false);
+    setStarted(false);
+    remotePlayersRef.current.clear();
+    setRemoteList([]);
+    setOnlineCount(1);
+  }, [flushCloudSave]);
+
+  const handleBuySkin = useCallback(
+    (skin: SkinDef) => {
+      const p = progressRef.current;
+      const owned = new Set(['classic', ...(p.unlockedSkins || [])]);
+      if (owned.has(skin.id)) {
+        updateProgress((prev) => ({ ...prev, equippedSkin: skin.id }));
+        showToast(`${skin.name} aangetrokken!`, 'emerald');
+        return;
+      }
+      if (p.coins < skin.costCoins) {
+        sound.playError();
+        showToast(`Je mist nog ${skin.costCoins - p.coins} munten voor ${skin.name}.`, 'rose');
+        return;
+      }
+      sound.playUpgrade();
+      updateProgress((prev) => ({
+        ...prev,
+        coins: prev.coins - skin.costCoins,
+        unlockedSkins: Array.from(new Set(['classic', ...(prev.unlockedSkins || []), skin.id])),
+        equippedSkin: skin.id,
+      }));
+      showToast(`${skin.name} gekocht en aangetrokken!`, 'emerald');
+    },
+    [showToast, updateProgress]
+  );
+
+  const handleEquipSkin = useCallback(
+    (skinId: string) => {
+      sound.playCoin();
+      updateProgress((prev) => ({ ...prev, equippedSkin: skinId }));
+      showToast('Nieuwe skin aangetrokken!', 'sky');
+    },
+    [showToast, updateProgress]
+  );
 
   const spawnBurst = useCallback((x: number, y: number, color: string, count = 10, kind: Particle['kind'] = 'shard') => {
     for (let i = 0; i < count; i++) {
@@ -673,6 +865,14 @@ export default function App() {
         return;
       }
 
+      // Hard rule: Purple Amethyst (Island 12) can ONLY be broken with an Emerald Pickaxe (tier 5) or higher!
+      if (node.kind === 'amethyst' && prog.upgrades.pickaxeTier < 5) {
+        sound.playError();
+        showToast('Je hebt een Emerald Pikhouweel nodig voor Paars Amethist!', 'rose');
+        spawnFloatingText(node.x, node.y, 'Emerald Pikhouweel nodig!', '#d8b4fe', 1.05);
+        return;
+      }
+
       const dmg = isTree
         ? prog.upgrades.axeTier >= 0
           ? AXE_TIERS[prog.upgrades.axeTier].damage
@@ -688,6 +888,7 @@ export default function App() {
         node.kind === 'diamond' ||
         node.kind === 'ruby' ||
         node.kind === 'emerald' ||
+        node.kind === 'amethyst' ||
         isChest;
 
       nodeFlashRef.current.set(node.id, 1);
@@ -715,6 +916,8 @@ export default function App() {
         ? '#fb7185'
         : node.kind === 'emerald'
         ? '#34d399'
+        : node.kind === 'amethyst'
+        ? '#c084fc'
         : node.kind === 'iron'
         ? '#e6ccb2'
         : isChest
@@ -770,7 +973,7 @@ export default function App() {
         const amount = node.yieldMin + Math.floor(Math.random() * (node.yieldMax - node.yieldMin + 1));
         const res = node.resource as ResourceId;
         const meta = RESOURCE_META[res];
-        if (res === 'gold' || res === 'diamond' || res === 'ruby' || res === 'emerald') {
+        if (res === 'gold' || res === 'diamond' || res === 'ruby' || res === 'emerald' || res === 'amethyst') {
           sound.playGemCollect(res);
         }
         spawnFloatingText(node.x, node.y, `+${amount} ${meta.label}`, meta.accent, isRare ? 1.2 : 1.0);
@@ -779,9 +982,11 @@ export default function App() {
           if (res === 'wood') nextStats.woodGathered += amount;
           if (res === 'stone') nextStats.stoneMined += amount;
           if (pz.kind === 'cave') nextStats.caveMined += amount;
-          if (res === 'diamond' || res === 'ruby' || res === 'emerald') nextStats.rareMined += amount;
+          if (res === 'diamond' || res === 'ruby' || res === 'emerald' || res === 'amethyst') nextStats.rareMined += amount;
           const xpGain =
-            res === 'emerald'
+            res === 'amethyst'
+              ? 95
+              : res === 'emerald'
               ? 65
               : res === 'ruby'
               ? 50
@@ -823,22 +1028,39 @@ export default function App() {
       pl.shake = Math.min(7, mob.hostile ? 5.5 : 3);
       pl.hitstop = 0.025;
 
-      // Knockback mob away from player
+      // Knockback mob away from player (boss has heavy knockback resistance)
       const dx = mob.x - pl.x;
       const dy = mob.y - pl.y;
       const len = Math.max(1, Math.hypot(dx, dy));
-      mob.vx = (dx / len) * (mob.hostile ? 220 : 180);
-      mob.vy = (dy / len) * (mob.hostile ? 220 : 180);
+      const kb = mob.kind === 'boss' ? 85 : mob.hostile ? 220 : 180;
+      mob.vx = (dx / len) * kb;
+      mob.vy = (dy / len) * kb;
 
       sound.playSwordSwing();
       sound.playMobHit(mob.hostile);
-      spawnBurst(mob.x, mob.y, mob.hostile ? '#f87171' : '#fef3c7', mob.hp <= 0 ? 16 : 7, 'shard');
+      spawnBurst(
+        mob.x,
+        mob.y,
+        mob.kind === 'boss' ? '#c084fc' : mob.hostile ? '#f87171' : '#fef3c7',
+        mob.hp <= 0 ? (mob.kind === 'boss' ? 36 : 16) : 7,
+        'shard'
+      );
 
       if (mob.hp <= 0) {
-        mob.respawnAt = Date.now() + (mob.hostile ? 22000 : 16000);
+        mob.respawnAt = Date.now() + (mob.kind === 'boss' ? 90000 : mob.hostile ? 22000 : 16000);
         sound.playMobDefeat(mob.hostile);
+        if (mob.kind === 'boss') {
+          sound.playGemCollect('amethyst');
+          showToast('EINDBAAS VERSLAGEN! +8.500 munten & +6 Amethist!', 'gold');
+        }
         const dropText = mob.dropResource && mob.dropQty ? ` +${mob.dropQty} ${RESOURCE_META[mob.dropResource].label}` : '';
-        spawnFloatingText(mob.x, mob.y, `+${mob.coinReward} munten${dropText}`, '#fde047', 1.12);
+        spawnFloatingText(
+          mob.x,
+          mob.y,
+          mob.kind === 'boss' ? `EINDBAAS! +${mob.coinReward}m${dropText}` : `+${mob.coinReward} munten${dropText}`,
+          mob.kind === 'boss' ? '#e879f9' : '#fde047',
+          mob.kind === 'boss' ? 1.45 : 1.12
+        );
         updateProgress((prev) => {
           const nextInv = { ...prev.inventory };
           if (mob.dropResource && mob.dropQty) {
@@ -860,7 +1082,7 @@ export default function App() {
         spawnFloatingText(mob.x, mob.y, `-${dmg}`, mob.hostile ? '#fda4af' : '#f8fafc', 0.9);
       }
     },
-    [spawnBurst, spawnFloatingText, updateProgress]
+    [showToast, spawnBurst, spawnFloatingText, updateProgress]
   );
 
   const triggerMine = useCallback((explicitNode?: WorldNode, explicitMob?: MobEntity) => {
@@ -897,8 +1119,29 @@ export default function App() {
       }
     }
 
-    pl.miningTimer = pl.miningDuration;
-    pl.miningCooldown = 0.28;
+    const prog = progressRef.current;
+    const isTreeTarget = Boolean(targetNode && targetNode.kind.startsWith('tree_'));
+    const activeToolDef = targetMob
+      ? prog.upgrades.swordTier >= 0
+        ? SWORD_TIERS[prog.upgrades.swordTier]
+        : null
+      : isTreeTarget
+      ? prog.upgrades.axeTier >= 0
+        ? AXE_TIERS[prog.upgrades.axeTier]
+        : prog.upgrades.pickaxeTier >= 0
+        ? PICKAXE_TIERS[prog.upgrades.pickaxeTier]
+        : null
+      : prog.upgrades.pickaxeTier >= 0
+      ? PICKAXE_TIERS[prog.upgrades.pickaxeTier]
+      : null;
+
+    // Progressively faster swings from Wood -> Stone -> Iron -> Gold -> Diamond -> Emerald -> Amethyst!
+    const swingDur = activeToolDef ? activeToolDef.swingDuration : 0.36;
+    const swingCd = activeToolDef ? activeToolDef.swingCooldown : 0.42;
+
+    pl.miningDuration = swingDur;
+    pl.miningTimer = swingDur;
+    pl.miningCooldown = swingCd;
     pl.miningHitApplied = false;
     pl.miningTargetId = targetNode ? targetNode.id : null;
     pl.miningTargetMobId = targetMob ? targetMob.id : null;
@@ -910,7 +1153,7 @@ export default function App() {
       if (Math.abs(dx) > Math.abs(dy)) pl.dir = dx >= 0 ? 'right' : 'left';
       else pl.dir = dy >= 0 ? 'down' : 'up';
     } else if (targetNode) {
-      pl.activeTool = targetNode.kind.startsWith('tree_') ? 'axe' : 'pickaxe';
+      pl.activeTool = isTreeTarget ? 'axe' : 'pickaxe';
       const dx = targetNode.x - pl.x;
       const dy = targetNode.y - pl.y;
       if (Math.abs(dx) > Math.abs(dy)) pl.dir = dx >= 0 ? 'right' : 'left';
@@ -918,8 +1161,16 @@ export default function App() {
     }
   }, []);
 
-  // WebSocket Live Online Multiplayer across all 24 zones
+  // WebSocket Live Online Multiplayer (authenticated verified email accounts)
   useEffect(() => {
+    if (!authToken) {
+      setConnected(false);
+      remotePlayersRef.current.clear();
+      setRemoteList([]);
+      setOnlineCount(1);
+      return;
+    }
+
     let closedByCleanup = false;
     let reconnectTimer: number | null = null;
 
@@ -935,6 +1186,7 @@ export default function App() {
         ws.send(
           JSON.stringify({
             type: 'join',
+            authToken,
             room: p.room,
             name: p.name,
             color: p.color,
@@ -946,6 +1198,7 @@ export default function App() {
             pickaxeTier: p.upgrades.pickaxeTier,
             level: getLevelFromXp(p.xp).level,
             hatCrown: p.upgrades.hasCrown,
+            skinId: p.equippedSkin || 'classic',
           })
         );
       });
@@ -1070,6 +1323,7 @@ export default function App() {
           pickaxeTier: p.upgrades.pickaxeTier,
           level: getLevelFromXp(p.xp).level,
           hatCrown: p.upgrades.hasCrown,
+          skinId: p.equippedSkin || 'classic',
         })
       );
     }, 70);
@@ -1080,7 +1334,7 @@ export default function App() {
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, []);
+  }, [authToken]);
 
   const handleSaveProfile = useCallback(
     (newName: string, newColor: string, newRoom: string) => {
@@ -1092,6 +1346,7 @@ export default function App() {
         wsRef.current.send(
           JSON.stringify({
             type: 'join',
+            authToken: authTokenRef.current,
             room: newRoom,
             name: newName,
             color: newColor,
@@ -1103,6 +1358,7 @@ export default function App() {
             pickaxeTier: p.upgrades.pickaxeTier,
             level: getLevelFromXp(p.xp).level,
             hatCrown: p.upgrades.hasCrown,
+            skinId: p.equippedSkin || 'classic',
           })
         );
       }
@@ -1521,6 +1777,15 @@ export default function App() {
           if (Math.round(nextHp) !== Math.round(pl.hp)) setPlayerHp(Math.round(nextHp));
           pl.hp = nextHp;
         }
+        const activeBoss = getZoneMobs(pl.zone).find((m) => m.kind === 'boss' && m.respawnAt === 0);
+        const nextBossKey = activeBoss ? `${activeBoss.id}:${Math.ceil(activeBoss.hp)}` : '';
+        if (nextBossKey !== bossHudKeyRef.current) {
+          bossHudKeyRef.current = nextBossKey;
+          setBossHud(activeBoss ? { name: activeBoss.name, hp: Math.ceil(activeBoss.hp), maxHp: activeBoss.maxHp } : null);
+        }
+      } else if (bossHudKeyRef.current !== '') {
+        bossHudKeyRef.current = '';
+        setBossHud(null);
       }
 
       const camTargetX = started ? pl.x : lm.spawnX + Math.sin(elapsed * 0.25) * 90;
@@ -1693,6 +1958,7 @@ export default function App() {
               name: rp.name,
               pickaxeTier: rp.pickaxeTier,
               hatCrown: rp.hatCrown,
+              skinId: rp.skinId,
               isLocal: false,
               time: elapsed,
               chatBubble: rp.lastMessage,
@@ -1731,6 +1997,7 @@ export default function App() {
             activeTool: pl.activeTool,
             hurtFlash: pl.hurtFlash,
             hatCrown: prog.upgrades.hasCrown,
+            skinId: prog.equippedSkin,
             isLocal: true,
             time: elapsed,
             chatBubble: pl.localChat,
@@ -2037,12 +2304,12 @@ export default function App() {
                 </>
               )}
               <button
-                onClick={() => setModal('premium')}
-                title="Munten & XP kopen"
+                onClick={() => setModal('skins')}
+                title="Skins & outfits (met spelmunten)"
                 className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold cursor-pointer transition-colors"
               >
-                <Sparkles className="w-3 h-3" />
-                <span>+€</span>
+                <Shirt className="w-3 h-3" />
+                <span>Skins</span>
               </button>
             </div>
 
@@ -2069,6 +2336,15 @@ export default function App() {
               <PWAInstallButton variant="hud" />
 
               <button
+                onClick={() => void handleLogout()}
+                className="p-2 rounded-xl bg-[#10202e]/88 hover:bg-[#1a3347] border border-amber-200/20 text-amber-100 cursor-pointer"
+                title={authUser ? `Uitloggen (${authUser.email})` : 'Terug naar inloggen'}
+                aria-label="Uitloggen"
+              >
+                <LogOut className="w-4 h-4 text-amber-200" />
+              </button>
+
+              <button
                 onClick={toggleSound}
                 className="p-2 rounded-xl bg-[#10202e]/88 hover:bg-[#1a3347] border border-amber-200/20 text-amber-100 cursor-pointer"
                 aria-label="Geluid wisselen"
@@ -2093,9 +2369,35 @@ export default function App() {
         </div>
       )}
 
+      {/* === BOSS HP BAR (Cave 12 Eindbaas) === */}
+      {started && !voyage && bossHud && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-20 w-[min(420px,62vw)] pointer-events-none">
+          <div className="px-3.5 py-2 rounded-xl bg-[#160b28]/92 border border-purple-400/55 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-purple-200 truncate">
+                {bossHud.name}
+              </span>
+              <span className="font-mono text-[11px] font-bold text-fuchsia-200 tabular-nums shrink-0">
+                {bossHud.hp.toLocaleString('nl-NL')} / {bossHud.maxHp.toLocaleString('nl-NL')}
+              </span>
+            </div>
+            <div className="h-3 rounded-full bg-slate-950/90 border border-purple-300/25 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-purple-600 via-fuchsia-500 to-amber-300 transition-[width] duration-150"
+                style={{ width: `${Math.max(0, Math.min(100, (bossHud.hp / bossHud.maxHp) * 100))}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* === TOAST === */}
       {toast && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2 rounded-xl bg-[#10202e]/94 border border-amber-300/40 shadow-xl text-xs sm:text-sm font-semibold">
+        <div
+          className={`fixed left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2 rounded-xl bg-[#10202e]/94 border border-amber-300/40 shadow-xl text-xs sm:text-sm font-semibold ${
+            bossHud ? 'top-24 sm:top-24' : 'top-24'
+          }`}
+        >
           <span
             className={
               toast.tone === 'emerald'
@@ -2217,41 +2519,17 @@ export default function App() {
         </div>
       )}
 
-      {/* === START OVERLAY === */}
-      {!started && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-slate-950/35 via-slate-950/20 to-slate-950/55 p-6 text-center">
-          <div className="float-gentle max-w-md w-full rounded-3xl bg-[#10202e]/86 backdrop-blur-md border border-amber-200/30 p-7 shadow-2xl">
-            <h1 className="font-[var(--font-display)] text-4xl sm:text-5xl font-extrabold tracking-tight text-amber-50 leading-tight">
-              The Lost Isle
-            </h1>
-            <p className="text-sm text-amber-100/90 mt-2.5 leading-relaxed">
-              12 eilanden vol grotten, schatkisten en zeldzame edelstenen. Koop eerst een pikhouweel, bouw steeds sterkere boten en ontdek de Grote Koningskist!
-            </p>
-            <div className="mt-5 flex items-center justify-center gap-2">
-              <input
-                value={progress.name}
-                onChange={(e) => updateProgress((prev) => ({ ...prev, name: e.target.value.slice(0, 18) }))}
-                placeholder="Jouw naam"
-                maxLength={18}
-                className="flex-1 rounded-xl bg-slate-900/80 border border-slate-700 px-3.5 py-2.5 text-sm text-amber-50 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-            <button
-              onClick={() => {
-                sound.unlock();
-                sound.playQuestComplete();
-                setStarted(true);
-              }}
-              className="mt-4 w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-[var(--font-display)] text-lg font-extrabold shadow-lg transition-colors cursor-pointer"
-            >
-              Start Spel
-            </button>
-            <PWAInstallButton variant="start" />
-            <p className="mt-3 text-xs text-slate-300/85">
-              {connected ? `${onlineCount} online in ${progress.room}` : 'Speel solo of live online'} · WASD + Spatie / E / klik
-            </p>
-          </div>
-        </div>
+      {/* === LOGIN / EMAIL VERIFICATION / GUEST GATE === */}
+      {!started && authReady && (
+        <AuthGate
+          defaultName={progress.name}
+          onlineCount={onlineCount}
+          connected={connected}
+          room={progress.room}
+          initialPendingEmail={pendingVerifyEmail}
+          onAuthenticated={handleAuthenticated}
+          onPlayAsGuest={handlePlayAsGuest}
+        />
       )}
 
       {/* === MODALS === */}
@@ -2309,10 +2587,12 @@ export default function App() {
           onOpenShop={() => setModal('shop')}
         />
       )}
-      {modal === 'premium' && (
-        <PremiumShopModal
+      {modal === 'skins' && (
+        <SkinsModal
           progress={progress}
           onClose={() => setModal('none')}
+          onBuySkin={handleBuySkin}
+          onEquipSkin={handleEquipSkin}
         />
       )}
       {modal === 'online' && (

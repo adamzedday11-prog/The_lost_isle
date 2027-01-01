@@ -367,16 +367,17 @@ class SoundEngine {
     }
   }
 
-  public playGemCollect(res: 'gold' | 'diamond' | 'ruby' | 'emerald') {
-    const chords: Record<'gold' | 'diamond' | 'ruby' | 'emerald', number[]> = {
+  public playGemCollect(res: 'gold' | 'diamond' | 'ruby' | 'emerald' | 'amethyst') {
+    const chords: Record<'gold' | 'diamond' | 'ruby' | 'emerald' | 'amethyst', number[]> = {
       gold: [659.25, 880, 1174.66],
       diamond: [880, 1174.66, 1567.98, 2093],
       ruby: [783.99, 987.77, 1318.51, 1567.98],
       emerald: [987.77, 1318.51, 1567.98, 1975.53],
+      amethyst: [1046.5, 1318.51, 1567.98, 2093, 2637.02],
     };
     const notes = chords[res];
     notes.forEach((f, i) => {
-      this.playTone(f, f, 0.28, 0.06, 'sine', i * 0.042);
+      this.playTone(f, f, 0.3, 0.062, 'sine', i * 0.042);
     });
   }
 

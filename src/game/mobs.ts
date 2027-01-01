@@ -1,5 +1,14 @@
 import type { MobEntity, MobKind, ResourceId, ZoneId } from './types.ts';
-import { getIslandConfig, getIslandLandmarks, isWalkableOnFoot, parseZone } from './worldData.ts';
+import {
+  CAVE_HEIGHT,
+  CAVE_WIDTH,
+  ISLAND_CENTER_X,
+  ISLAND_CENTER_Y,
+  getIslandConfig,
+  getIslandLandmarks,
+  isWalkableOnFoot,
+  parseZone,
+} from './worldData.ts';
 
 function mulberry32(a: number) {
   return function () {
@@ -124,13 +133,13 @@ export function generateMobsForZone(zone: ZoneId): MobEntity[] {
       if (pz.kind === 'island') {
         const ang = rng() * Math.PI * 2;
         const dist = 0.25 + rng() * 0.58;
-        cx = 1200 + Math.cos(ang) * isl.rx * dist;
-        cy = 900 + Math.sin(ang) * isl.ry * dist;
+        cx = ISLAND_CENTER_X + Math.cos(ang) * isl.rx * dist;
+        cy = ISLAND_CENTER_Y + Math.sin(ang) * isl.ry * dist;
       } else {
         const ang = rng() * Math.PI * 2;
         const dist = 0.2 + rng() * 0.65;
-        cx = 1000 + Math.cos(ang) * 760 * dist;
-        cy = 760 + Math.sin(ang) * 520 * dist;
+        cx = CAVE_WIDTH / 2 + Math.cos(ang) * 760 * dist;
+        cy = CAVE_HEIGHT / 2 + Math.sin(ang) * 520 * dist;
       }
       if (
         isWalkableOnFoot(zone, cx, cy) &&
@@ -172,6 +181,39 @@ export function generateMobsForZone(zone: ZoneId): MobEntity[] {
       seed: rng() * 100,
     });
   }
+
+  // Final Boss inside Cave 12 (Koningsschat-Eiland)
+  if (pz.kind === 'cave' && isl.index === 12) {
+    out.push({
+      id: 'boss_cave_12',
+      zone,
+      kind: 'boss',
+      name: 'Amethist Koningswachter',
+      hostile: true,
+      x: CAVE_WIDTH / 2,
+      y: 480,
+      homeX: CAVE_WIDTH / 2,
+      homeY: 480,
+      vx: 0,
+      vy: 0,
+      hp: 2200,
+      maxHp: 2200,
+      damage: 34,
+      speed: 92,
+      radius: 44,
+      wanderTimer: 1.5,
+      wanderAngle: 0,
+      attackCooldown: 0.8,
+      hitFlash: 0,
+      respawnAt: 0,
+      coinReward: 8500,
+      xpReward: 1800,
+      dropResource: 'amethyst',
+      dropQty: 6,
+      seed: 12.12,
+    });
+  }
+
   return out;
 }
 
@@ -220,7 +262,7 @@ export function stepMobs(
         m.vx *= 0.82;
         m.vy *= 0.82;
       }
-    } else if (m.hostile && dist < (m.kind === 'bat' ? 290 : 240)) {
+    } else if (m.hostile && dist < (m.kind === 'boss' ? 540 : m.kind === 'bat' ? 290 : 240)) {
       // Chase player inside caves!
       const len = Math.max(1, dist);
       const tx = (dx / len) * m.speed;
@@ -228,11 +270,11 @@ export function stepMobs(
       m.vx = m.vx * 0.8 + tx * 0.2;
       m.vy = m.vy * 0.8 + ty * 0.2;
 
-      if (dist < m.radius + 20 && m.attackCooldown <= 0) {
+      if (dist < m.radius + 22 && m.attackCooldown <= 0) {
         hitDamage = Math.max(hitDamage, m.damage);
         hitFromX = m.x;
         hitFromY = m.y;
-        m.attackCooldown = 1.15;
+        m.attackCooldown = m.kind === 'boss' ? 1.05 : 1.15;
       }
     } else {
       // Peaceful wandering or patrol near home

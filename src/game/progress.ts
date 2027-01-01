@@ -31,6 +31,7 @@ export function createDefaultProgress(): PlayerProgress {
       diamond: 0,
       ruby: 0,
       emerald: 0,
+      amethyst: 0,
       wheat: 0,
       seeds: 0,
       carrot: 0,
@@ -60,6 +61,8 @@ export function createDefaultProgress(): PlayerProgress {
     },
     claimedQuests: [],
     openedChests: [],
+    equippedSkin: 'classic',
+    unlockedSkins: ['classic'],
   };
 }
 
@@ -91,6 +94,10 @@ export function loadProgress(): PlayerProgress {
       stats: { ...base.stats, ...(parsed.stats || {}) },
       claimedQuests: Array.isArray(parsed.claimedQuests) ? parsed.claimedQuests : [],
       openedChests: Array.isArray(parsed.openedChests) ? parsed.openedChests : [],
+      unlockedSkins: Array.isArray(parsed.unlockedSkins)
+        ? Array.from(new Set(['classic', ...parsed.unlockedSkins.filter((s) => typeof s === 'string')]))
+        : ['classic'],
+      equippedSkin: typeof parsed.equippedSkin === 'string' ? parsed.equippedSkin : 'classic',
     };
   } catch {
     return createDefaultProgress();
@@ -222,9 +229,9 @@ export function evaluateQuest(quest: QuestDef, p: PlayerProgress): QuestStatus {
       items = [
         {
           label: 'Gouden Pikhouweel+',
-          current: p.upgrades.pickaxeTier >= 2 ? 1 : 0,
+          current: p.upgrades.pickaxeTier >= 3 ? 1 : 0,
           target: 1,
-          done: p.upgrades.pickaxeTier >= 2,
+          done: p.upgrades.pickaxeTier >= 3,
         },
       ];
       break;
@@ -248,9 +255,9 @@ export function evaluateQuest(quest: QuestDef, p: PlayerProgress): QuestStatus {
       items = [
         {
           label: 'Diamanten Pikhouweel+',
-          current: p.upgrades.pickaxeTier >= 3 ? 1 : 0,
+          current: p.upgrades.pickaxeTier >= 4 ? 1 : 0,
           target: 1,
-          done: p.upgrades.pickaxeTier >= 3,
+          done: p.upgrades.pickaxeTier >= 4,
         },
       ];
       break;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Globe, Users, X } from 'lucide-react';
+import { Check, Copy, Crown, Globe, Users, X } from 'lucide-react';
 import { PLAYER_COLORS, type RemotePlayer } from '../game/types.ts';
 import { getIslandConfig, parseZone } from '../game/worldData.ts';
 
@@ -194,12 +194,17 @@ export function OnlineModal({
                     key={rp.id}
                     className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-slate-900/40"
                   >
-                    <span className="flex items-center gap-2 text-slate-200">
+                    <span className="flex items-center gap-1.5 text-slate-200">
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: rp.color }} />
-                      {rp.name}
+                      {rp.isOwner && <Crown className="w-3.5 h-3.5 text-amber-300 fill-amber-400" />}
+                      <span>{rp.name}</span>
                     </span>
                     <span className="text-slate-400">
-                      {pz.kind === 'cave' ? `Grot ${pz.index}` : `Eiland ${pz.index} (${pIsl.name})`}
+                      {pz.kind === 'dimension'
+                        ? 'Kristal-Dimensie'
+                        : pz.kind === 'cave'
+                        ? `Grot ${pz.index}`
+                        : `Eiland ${pz.index} (${pIsl.name})`}
                     </span>
                   </div>
                 );

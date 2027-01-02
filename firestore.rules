@@ -29,18 +29,22 @@ service cloud.firestore {
 
     function isValidInventory(inv) {
       return inv is map
-        && inv.size() == 16
+        && inv.size() == 17
         && inv.keys().hasOnly([
-          'wood', 'stone', 'coal', 'iron', 'gold', 'diamond', 'ruby', 'emerald', 'amethyst',
+          'wood', 'stone', 'coal', 'iron', 'gold', 'lapis', 'diamond', 'ruby', 'emerald', 'amethyst',
           'wheat', 'seeds', 'carrot', 'apple', 'beef', 'chicken_meat', 'mutton'
         ]);
     }
 
     function isValidUpgrades(up) {
       return up is map
-        && up.size() == 7
-        && up.keys().hasOnly([
+        && up.keys().hasAll([
           'pickaxeTier', 'axeTier', 'swordTier',
+          'bootsLevel', 'backpackLevel', 'lanternLevel', 'hasCrown'
+        ])
+        && up.keys().hasOnly([
+          'pickaxeTier', 'axeTier', 'swordTier', 'armorTier',
+          'ownedPickaxes', 'ownedAxes', 'ownedSwords', 'ownedArmors', 'hasShovel',
           'bootsLevel', 'backpackLevel', 'lanternLevel', 'hasCrown'
         ])
         && up.pickaxeTier is number && up.pickaxeTier >= -1 && up.pickaxeTier <= 6
@@ -54,10 +58,14 @@ service cloud.firestore {
 
     function isValidStats(st) {
       return st is map
-        && st.size() == 8
-        && st.keys().hasOnly([
+        && st.keys().hasAll([
           'woodGathered', 'stoneMined', 'caveMined', 'rareMined',
           'chestsOpened', 'totalCoinsEarned', 'openedGrandChest', 'mobsDefeated'
+        ])
+        && st.keys().hasOnly([
+          'woodGathered', 'stoneMined', 'caveMined', 'rareMined',
+          'chestsOpened', 'totalCoinsEarned', 'openedGrandChest', 'mobsDefeated',
+          'dragonDefeated', 'tamedDragon', 'dugPortal100'
         ])
         && st.woodGathered is number && st.woodGathered >= 0
         && st.stoneMined is number && st.stoneMined >= 0
@@ -74,8 +82,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'name', 'color', 'room', 'coins', 'xp',
-          'currentIsland', 'unlockedIslands', 'inventory', 'upgrades', 'stats',
-          'claimedQuests', 'openedChests', 'equippedSkin', 'unlockedSkins',
+          'currentIsland', 'unlockedIslands', 'inventory', 'hotbarSlots', 'bagSlots', 'extraBagSlots', 'inventoryResetV2',
+          'upgrades', 'stats', 'claimedQuests', 'openedChests',
+          'equippedSkin', 'unlockedSkins', 'equippedHat', 'unlockedHats', 'inDimension',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
@@ -87,23 +96,31 @@ service cloud.firestore {
         && data.room is string && data.room.size() >= 1 && data.room.size() <= 24 && data.room.matches('^[a-z0-9_\\-]+$')
         && data.coins is number && data.coins >= 0 && data.coins <= 999999999
         && data.xp is number && data.xp >= 0 && data.xp <= 999999999
-        && data.currentIsland is number && data.currentIsland >= 1 && data.currentIsland <= 12
-        && data.unlockedIslands is list && data.unlockedIslands.size() >= 1 && data.unlockedIslands.size() <= 12
+        && data.currentIsland is number && data.currentIsland >= 1 && data.currentIsland <= 100
+        && data.unlockedIslands is list && data.unlockedIslands.size() >= 1 && data.unlockedIslands.size() <= 100
         && data.unlockedIslands[0] is number
+        && (!('extraBagSlots' in data) || (data.extraBagSlots is number && data.extraBagSlots >= 0 && data.extraBagSlots <= 12))
+        && (!('inventoryResetV2' in data) || data.inventoryResetV2 is bool)
         && isValidInventory(data.inventory)
         && isValidUpgrades(data.upgrades)
         && isValidStats(data.stats)
-        && data.claimedQuests is list && data.claimedQuests.size() <= 25
-        && (data.claimedQuests.size() == 0 || data.claimedQuests[0] is string)
-        && data.openedChests is list && data.openedChests.size() <= 12
-        && (data.openedChests.size() == 0 || data.openedChests[0] is number)
-        && data.equippedSkin is string && data.equippedSkin in [
-          'classic', 'pirate', 'knight', 'ninja',
-          'royal', 'arctic', 'volcano', 'emerald_legend'
-        ]
-        && data.unlockedSkins is list && data.unlockedSkins.size() >= 1 && data.unlockedSkins.size() <= 8
-        && data.unlockedSkins[0] is string
+        && data.claimedQuests is list && data.claimedQuests.size() <= 40
+        && data.openedChests is list && data.openedChests.size() <= 100
+        && data.equippedSkin is string && data.equippedSkin.size() >= 1 && data.equippedSkin.size() <= 32
+        && data.unlockedSkins is list && data.unlockedSkins.size() >= 1 && data.unlockedSkins.size() <= 32
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboard(data) {
+      return data.keys().hasAll(['name', 'coins', 'level', 'maxIsland', 'isOwner', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'coins', 'level', 'maxIsland', 'isOwner', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 18
+        && data.coins is number && data.coins >= 0 && data.coins <= 999999999
+        && data.level is number && data.level >= 1 && data.level <= 99999
+        && data.maxIsland is number && data.maxIsland >= 1 && data.maxIsland <= 100
+        && data.isOwner is bool
+        && (data.isOwner == false || request.auth.token.email == 'zeddayadam@gmail.com')
         && data.updatedAt is timestamp;
     }
 
@@ -124,13 +141,19 @@ service cloud.firestore {
         && isValidPlayerSave(incoming(), userId)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'color', 'room', 'coins', 'xp',
-          'currentIsland', 'unlockedIslands', 'inventory', 'upgrades', 'stats',
-          'claimedQuests', 'openedChests', 'equippedSkin', 'unlockedSkins',
-          'updatedAt'
-        ]);
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /leaderboard/{userId} {
+      allow get, list: if true;
+
+      allow create, update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidLeaderboard(incoming())
+        && incoming().updatedAt == request.time;
 
       allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
     }

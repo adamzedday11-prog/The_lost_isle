@@ -41,7 +41,7 @@ interface AuthGateProps {
   onPlayAsGuest: () => void;
 }
 
-type AuthStep = 'login' | 'register' | 'verify';
+type AuthStep = 'login' | 'register' | 'verify' | 'reset';
 
 function mapFirebaseAuthError(err: unknown): string {
   const code =
@@ -50,6 +50,7 @@ function mapFirebaseAuthError(err: unknown): string {
     case 'auth/email-already-in-use':
       return 'Er bestaat al een account met dit e-mailadres. Kies "Inloggen".';
     case 'auth/invalid-email':
+    case 'auth/missing-email':
       return 'Vul een geldig e-mailadres in.';
     case 'auth/weak-password':
       return 'Kies een sterker wachtwoord van minimaal 6 tekens.';
@@ -60,13 +61,20 @@ function mapFirebaseAuthError(err: unknown): string {
     case 'auth/too-many-requests':
       return 'Te veel pogingen. Wacht even en probeer het opnieuw.';
     case 'auth/operation-not-allowed':
-      return 'E-mail/wachtwoord inloggen staat nog uit in je Firebase Console. Zet deze aan bij Authentication → Sign-in method → Email/Password (of kies nu Google inloggen).';
+      return 'E-mail/wachtwoord inloggen staat nog uit in je Firebase Console. Zet deze aan bij Authentication → Sign-in method → Email/Password.';
+    case 'auth/unauthorized-domain':
+      return 'Dit webadres staat nog niet bij Authorized domains in je Firebase Console.';
+    case 'auth/invalid-continue-uri':
+    case 'auth/unauthorized-continue-uri':
+      return 'De terugkeerlink voor de e-mail is niet toegestaan in Firebase. Controleer Authorized domains.';
     case 'auth/popup-closed-by-user':
       return 'Het Google-inlogvenster is gesloten voordat je klaar was.';
     case 'auth/network-request-failed':
       return 'Geen internetverbinding. Controleer je verbinding en probeer het opnieuw.';
     default:
-      return 'Inloggen of registreren is niet gelukt. Probeer het opnieuw.';
+      return code
+        ? `Er ging iets mis (${code}). Probeer het opnieuw.`
+        : 'Inloggen of registreren is niet gelukt. Probeer het opnieuw.';
   }
 }
 
@@ -107,6 +115,7 @@ export function AuthGate({
   );
   const [guestWarningOpen, setGuestWarningOpen] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [resetSentTo, setResetSentTo] = useState('');
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -120,6 +129,7 @@ export function AuthGate({
     setStep(next);
     setError('');
     setNotice('');
+    if (next !== 'reset') setResetSentTo('');
   };
 
   const handleGoogleSignIn = async () => {
@@ -161,7 +171,7 @@ export function AuthGate({
     setBusy(true);
     try {
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-      await updateProfile(cred.user, { displayName: cleanName });
+      await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
       await sendEmailVerification(cred.user);
       setEmail(cleanEmail);
       setResendCooldown(45);
@@ -251,19 +261,26 @@ export function AuthGate({
     }
   };
 
-  const handleForgotPassword = async () => {
+  const handleForgotPassword = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (busy || (step === 'reset' && resetSentTo && resendCooldown > 0)) return;
     setError('');
     setNotice('');
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setError('Vul eerst je e-mailadres in om een herstelmail te ontvangen.');
+    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setError('Vul eerst een geldig e-mailadres in om een herstelmail te ontvangen.');
       return;
     }
     setBusy(true);
     try {
+      auth.languageCode = 'nl';
       await sendPasswordResetEmail(auth, cleanEmail);
-      setNotice('We hebben een link gestuurd om je wachtwoord opnieuw in te stellen.');
+      setEmail(cleanEmail);
+      setResetSentTo(cleanEmail);
+      setResendCooldown(45);
+      setNotice(`Herstelmail verstuurd naar ${cleanEmail}! Controleer ook je spam/ongewenste e-mail.`);
     } catch (err) {
+      console.error('Firebase password reset error:', err);
       setError(mapFirebaseAuthError(err));
     } finally {
       setBusy(false);
@@ -285,11 +302,12 @@ export function AuthGate({
             {step === 'register' && 'Maak een account aan en bevestig je e-mailadres om al je voortgang veilig op te slaan.'}
             {step === 'verify' && 'Klik op de bevestigingslink die we naar jouw e-mailadres hebben gestuurd.'}
             {step === 'login' && 'Log in om verder te gaan waar je gebleven was.'}
+            {step === 'reset' && 'Vul je e-mailadres in. We sturen je direct een echte link om een nieuw wachtwoord te kiezen.'}
           </p>
         </div>
 
         {/* Google One-Click Sign-In */}
-        {step !== 'verify' && (
+        {step !== 'verify' && step !== 'reset' && (
           <button
             type="button"
             disabled={busy}
@@ -306,7 +324,7 @@ export function AuthGate({
           </button>
         )}
 
-        {step !== 'verify' && (
+        {step !== 'verify' && step !== 'reset' && (
           <div className="my-3.5 flex items-center gap-3 text-[11px] text-slate-400">
             <span className="h-px flex-1 bg-white/10" />
             <span>of met e-mail &amp; wachtwoord</span>
@@ -315,7 +333,7 @@ export function AuthGate({
         )}
 
         {/* Mode tabs */}
-        {step !== 'verify' && (
+        {step !== 'verify' && step !== 'reset' && (
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/60 border border-white/10">
             <button
               type="button"
@@ -511,7 +529,7 @@ export function AuthGate({
                 <span className="text-[11px] font-semibold text-slate-300">Wachtwoord</span>
                 <button
                   type="button"
-                  onClick={handleForgotPassword}
+                  onClick={() => switchStep('reset')}
                   className="text-[11px] text-sky-300 hover:text-sky-200 font-semibold cursor-pointer"
                 >
                   Wachtwoord vergeten?
@@ -545,6 +563,67 @@ export function AuthGate({
               className="mt-2 w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-[var(--font-display)] text-base font-extrabold shadow-lg transition-colors cursor-pointer"
             >
               {busy ? 'Inloggen...' : 'Inloggen & Spelen'}
+            </button>
+          </form>
+        )}
+
+        {/* FORGOT PASSWORD STEP */}
+        {step === 'reset' && (
+          <form onSubmit={handleForgotPassword} className="mt-4 space-y-3 text-left">
+            <label className="block">
+              <span className="text-[11px] font-semibold text-slate-300 mb-1 block">E-mailadres van je account</span>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (resetSentTo) setResetSentTo('');
+                  }}
+                  placeholder="jij@voorbeeld.nl"
+                  required
+                  className="w-full rounded-xl bg-slate-900/85 border border-slate-700 pl-9 pr-3.5 py-2.5 text-sm text-amber-50 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            </label>
+
+            {resetSentTo ? (
+              <div className="rounded-xl bg-slate-950/65 border border-sky-400/25 px-3.5 py-2.5 text-xs text-slate-200 leading-relaxed space-y-1">
+                <p>
+                  Kijk in de inbox én <strong className="text-amber-200">spam / ongewenst</strong> van <strong className="text-sky-300 break-all">{resetSentTo}</strong> (van <span className="text-slate-300">noreply@snappy-infusion-73zd3.firebaseapp.com</span>).
+                </p>
+                <p className="text-slate-400">
+                  Geen mail? Firebase stuurt uit veiligheid <strong>alleen</strong> een mail als dit adres met <em>Account maken (e-mail + wachtwoord)</em> is geregistreerd. Met Google gemaakt? Kies <strong>Doorgaan met Google</strong>.
+                </p>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-300/85 leading-relaxed">
+                Let op: dit werkt alleen voor accounts die met <strong>e-mail &amp; wachtwoord</strong> zijn aangemaakt. Heb je met Google ingelogd? Gebruik dan <strong>Doorgaan met Google</strong>.
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy || (Boolean(resetSentTo) && resendCooldown > 0)}
+              className="mt-1 w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-[var(--font-display)] text-base font-extrabold shadow-lg transition-colors cursor-pointer"
+            >
+              {busy
+                ? 'Versturen...'
+                : resetSentTo && resendCooldown > 0
+                ? `Opnieuw sturen (${resendCooldown}s)`
+                : resetSentTo
+                ? 'Stuur herstelmail opnieuw'
+                : 'Stuur herstelmail'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchStep('login')}
+              className="w-full py-2 text-center text-xs font-semibold text-sky-300 hover:text-sky-200 cursor-pointer"
+            >
+              Terug naar inloggen
             </button>
           </form>
         )}

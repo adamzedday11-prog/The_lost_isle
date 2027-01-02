@@ -40,49 +40,59 @@
         },
         "currentIsland": {
           "type": "number",
-          "description": "Current island index (1..12)."
+          "description": "Current island index (1..100)."
         },
         "unlockedIslands": {
           "type": "array",
-          "description": "Unlocked island numbers (1..12, max 12 entries)."
+          "description": "Unlocked island numbers (1..100, max 100 entries)."
         },
         "inventory": {
           "type": "object",
-          "description": "Resource and food counts map (16 keys including amethyst)."
+          "description": "Resource and food counts map (17 keys including lapis and amethyst)."
+        },
+        "hotbarSlots": {
+          "type": "array",
+          "description": "4-slot hotbar resource IDs or null."
+        },
+        "bagSlots": {
+          "type": "array",
+          "description": "6-slot bag resource IDs or null."
         },
         "upgrades": {
           "type": "object",
-          "description": "Tool tiers (-1..6 for pickaxe/axe/sword), levels, and crown flag."
+          "description": "Tool/armor tiers (-1..6), explicit owned tier arrays, shovel flag, levels, and crown flag."
         },
         "stats": {
           "type": "object",
-          "description": "Cumulative mining, chest, coin, and combat stats."
+          "description": "Cumulative mining, chest, coin, combat, dragon, and portal stats."
         },
         "claimedQuests": {
           "type": "array",
-          "description": "List of claimed quest IDs (max 25)."
+          "description": "List of claimed quest IDs (max 40)."
         },
         "openedChests": {
           "type": "array",
-          "description": "List of island numbers where chest was opened (max 12)."
+          "description": "List of island numbers where chest was opened (max 100)."
         },
         "equippedSkin": {
           "type": "string",
-          "enum": [
-            "classic",
-            "pirate",
-            "knight",
-            "ninja",
-            "royal",
-            "arctic",
-            "volcano",
-            "emerald_legend"
-          ],
           "description": "Currently equipped character skin ID."
         },
         "unlockedSkins": {
           "type": "array",
-          "description": "List of unlocked skin IDs (max 8)."
+          "description": "List of unlocked skin IDs (max 24)."
+        },
+        "equippedHat": {
+          "type": "string",
+          "description": "Currently equipped hat or gadget ID."
+        },
+        "unlockedHats": {
+          "type": "array",
+          "description": "List of unlocked hat/gadget IDs (max 12)."
+        },
+        "inDimension": {
+          "type": "boolean",
+          "description": "Whether the player last visited the Crystal Dimension."
         },
         "createdAt": {
           "type": "string",
@@ -114,14 +124,30 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII live leaderboard entry (no email or private data).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 18 },
+        "coins": { "type": "number" },
+        "level": { "type": "number" },
+        "maxIsland": { "type": "number" },
+        "isOwner": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "coins", "level", "maxIsland", "isOwner", "updatedAt"]
     }
   },
   "firestore": {
     "/saves/{userId}": {
-      "schema": {
-        "$ref": "#/entities/PlayerSave"
-      },
+      "schema": { "$ref": "#/entities/PlayerSave" },
       "description": "Per-user private cloud game save strictly readable and writable only by the verified owner matching userId."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries writable only by the verified user matching userId."
     }
   }
 }

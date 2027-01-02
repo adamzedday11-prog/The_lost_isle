@@ -32,7 +32,7 @@ export function QuestModal({ progress, onClose, onClaim, onOpenTravel }: QuestMo
                 Missies
               </h2>
               <p className="text-xs text-slate-300/90 tabular-nums">
-                {completedCount} van {statuses.length} voltooid · {progress.unlockedIslands.length}/12 eilanden
+                {completedCount} van {statuses.length} voltooid · {progress.unlockedIslands.length}/100 eilanden
               </p>
             </div>
           </div>

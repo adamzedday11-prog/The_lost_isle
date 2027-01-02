@@ -125,6 +125,46 @@ export function ResourceIcon({ id, className = 'w-8 h-8' }: ResourceIconProps) {
     );
   }
 
+  // Crisp royal-blue Lazuursteen (Lapis Lazuli) SVG icon
+  if (id === 'lapis') {
+    return (
+      <div
+        className={`${className} rounded-lg bg-[#091836] border border-blue-400/40 overflow-hidden flex items-center justify-center shrink-0`}
+        title={meta.label}
+      >
+        <svg viewBox="0 0 64 64" className="w-[88%] h-[88%] block" aria-label={meta.label}>
+          <defs>
+            <radialGradient id="lapisGlow" cx="50%" cy="50%" r="46%">
+              <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#1e3a8a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="lapisStone" x1="15%" y1="10%" x2="85%" y2="90%">
+              <stop offset="0%" stopColor="#60a5fa" />
+              <stop offset="48%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#1e3a8a" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="26" fill="url(#lapisGlow)" />
+          <polygon
+            points="18,14 44,12 54,30 42,52 16,49 9,30"
+            fill="url(#lapisStone)"
+            stroke="#0f172a"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <polygon points="18,14 44,12 36,27 18,28" fill="#93c5fd" opacity="0.6" />
+          <polygon points="36,27 54,30 42,52 30,42" fill="#1d4ed8" opacity="0.82" />
+          {/* Golden pyrite flecks characteristic of lapis lazuli */}
+          <circle cx="24" cy="24" r="2.2" fill="#fde047" />
+          <circle cx="40" cy="34" r="2" fill="#fbbf24" />
+          <circle cx="27" cy="41" r="1.8" fill="#fde047" />
+          <circle cx="36" cy="20" r="1.4" fill="#fef08a" />
+          <circle cx="19" cy="33" r="1.5" fill="#fef08a" />
+        </svg>
+      </div>
+    );
+  }
+
   // Crisp inline SVG icons for animal food, seeds, and meats
   if (id === 'wheat' || id === 'seeds' || id === 'carrot' || id === 'apple' || id === 'beef' || id === 'chicken_meat' || id === 'mutton') {
     return (
